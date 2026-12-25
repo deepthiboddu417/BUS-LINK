@@ -1,11 +1,25 @@
 import axios from 'axios';
 
+const normalizeApiUrl = (rawUrl) => {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+};
+
 const getApiBaseUrl = () => {
-  // Use relative '/api' in browser so all requests go to same origin (supporting localhost, LAN IP, and HTTPS tunnels)
+  // Build-time injected URL for Vercel / static production builds (from VITE_API_BASE_URL)
+  if (typeof __BUSLINK_API_BASE_URL__ !== 'undefined' && __BUSLINK_API_BASE_URL__) {
+    return normalizeApiUrl(__BUSLINK_API_BASE_URL__);
+  }
+  // Optional runtime override
+  if (typeof window !== 'undefined' && window.__BUSLINK_API_BASE_URL__) {
+    return normalizeApiUrl(window.__BUSLINK_API_BASE_URL__);
+  }
+  // Use relative '/api' in browser so local dev proxy (server.js / vite) works seamlessly
   if (typeof window !== 'undefined') {
     return '/api';
   }
-  return process.env.VITE_API_URL || 'http://localhost:8080/api';
+  const nodeEnvUrl = typeof process !== 'undefined' && process.env && (process.env.VITE_API_BASE_URL || process.env.VITE_API_URL);
+  return nodeEnvUrl ? normalizeApiUrl(nodeEnvUrl) : 'http://localhost:8080/api';
 };
 
 const API_BASE_URL = getApiBaseUrl();

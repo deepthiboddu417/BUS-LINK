@@ -70,30 +70,33 @@ async function getOrCreateDevCert(lanIps) {
 }
 
 // API Proxy to Spring Boot Backend
-// Forwards same-origin /api requests directly to Spring Boot on localhost:8080
+// Forwards same-origin /api requests to BACKEND_URL (defaults to http://localhost:8080)
+const backendTarget = new URL(BACKEND_URL);
+const proxyClient = backendTarget.protocol === 'https:' ? https : http;
+
 app.use('/api', (req, res) => {
   const options = {
-    hostname: '127.0.0.1',
-    port: 8080,
+    hostname: backendTarget.hostname,
+    port: backendTarget.port || (backendTarget.protocol === 'https:' ? 443 : 80),
     path: '/api' + req.url,
     method: req.method,
     headers: {
       ...req.headers,
-      host: 'localhost:8080',
+      host: backendTarget.host,
       'x-forwarded-for': req.headers['x-forwarded-for'] || req.socket.remoteAddress,
       'x-forwarded-proto': req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http')
     }
   };
 
-  const proxy = http.request(options, (backendRes) => {
+  const proxy = proxyClient.request(options, (backendRes) => {
     res.writeHead(backendRes.statusCode, backendRes.headers);
     backendRes.pipe(res, { end: true });
   });
 
   proxy.on('error', (err) => {
-    res.status(502).json({ 
-      success: false, 
-      message: 'Backend connection error (Spring Boot not reachable on localhost:8080): ' + err.message 
+    res.status(502).json({
+      success: false,
+      message: `Backend connection error (Spring Boot not reachable at ${BACKEND_URL}): ` + err.message
     });
   });
 
